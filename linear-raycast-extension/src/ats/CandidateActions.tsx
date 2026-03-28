@@ -26,7 +26,7 @@ export default function CandidateActions({ candidate }: { candidate: Candidate }
         <Action
           title="Sync to Flatchr"
           icon={Icon.Upload}
-          shortcut={{ modifiers: ["cmd"], key: "enter" }}
+          shortcut={{ modifiers: ["cmd"], key: "s" }}
           onAction={handleSyncToAts}
         />
         <Action.CopyToClipboard

@@ -37,7 +37,7 @@
     },
     {
       "name": "ask-ai",
-      "title": "Ask AI",
+      "title": "Ask Raycruiter",
       "description": "Conversational UI to query your recruitment database.",
       "mode": "view"
     }
