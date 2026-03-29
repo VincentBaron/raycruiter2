@@ -68,4 +68,24 @@ export class JemmoClient {
     // console.log(`[Jemmo] Raw Match Results: ${JSON.stringify(data)}`);
     return data;
   }
+
+  async getMatches(): Promise<Record<string, any>> {
+    const endpoint = `${this.baseUrl}/api/v1/matches`;
+    console.log(`[Jemmo] Fetching all past matches...`);
+
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: this.headers,
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      console.error(`[Jemmo] Get all matches failed with status ${response.status} : ${text}`);
+      throw new Error(`Get all matches failed with status ${response.status}`);
+    }
+
+    const data = (await response.json()) as Record<string, any>;
+    console.log(`[Jemmo] Successfully fetched past matches.`);
+    return data;
+  }
 }

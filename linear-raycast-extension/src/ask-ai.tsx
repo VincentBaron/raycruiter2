@@ -16,8 +16,8 @@ export default function AskAi() {
   const [rawPayload, setRawPayload] = useState<Record<string, unknown> | null>(null);
   const [currentMatchId, setCurrentMatchId] = useState<string | null>(null);
 
-  const [dummyResults, setDummyResults] = useState<Candidate[] | null>(null);
   const [loadingPhase, setLoadingPhase] = useState(0);
+  const [pastMatches, setPastMatches] = useState<Record<string, unknown>[] | null>(null);
 
   const handleSearch = async () => {
     if (!query) return;
@@ -26,7 +26,6 @@ export default function AskAi() {
     setLeadResults(null);
     setRawPayload(null);
     setCurrentMatchId(null);
-    setDummyResults(null);
     setLoadingPhase(0);
 
     try {
@@ -41,17 +40,29 @@ export default function AskAi() {
         }
 
         const client = new JemmoClient(apiUrl, apiKey);
-        const matchId = await client.createSearch(`raycast-${Date.now()}`, {
-          vacancy: {
-            title: "Raycast Sourcing",
-            description: query,
-            salary: 0,
-            salary_max: 0,
-          },
-        });
+        const matchId = await client.createSearch(query);
 
         if (matchId) {
           setCurrentMatchId(matchId);
+
+          // Save search locally
+          const saved = await LocalStorage.getItem<string>("past_jemmo_searches");
+          const past = saved ? JSON.parse(saved) : [];
+          const newMatch = {
+            match_id: matchId,
+            criteria: { description: query },
+            created_at: new Date().toISOString(),
+            status: "searching",
+            talents: [],
+          };
+
+          // Only add if not already in history (deduplication)
+          const distinctPast = past.filter((p: Record<string, unknown>) => p.match_id !== matchId);
+          distinctPast.unshift(newMatch);
+
+          const limitedPast = distinctPast.slice(0, 15);
+          await LocalStorage.setItem("past_jemmo_searches", JSON.stringify(limitedPast));
+          setPastMatches(limitedPast);
         } else {
           throw new Error("No match_id returned");
         }
@@ -101,6 +112,18 @@ export default function AskAi() {
           console.log(`[Ask AI] Jemmo poll response status: ${data.status}`);
 
           if (data.status === "completed") {
+            const saved = await LocalStorage.getItem<string>("past_jemmo_searches");
+            if (saved) {
+              const past = JSON.parse(saved);
+              const idx = past.findIndex((p: Record<string, unknown>) => p.match_id === currentMatchId);
+              if (idx > -1) {
+                past[idx].status = "completed";
+                past[idx].talents = Array.isArray(data.talents) ? data.talents : [];
+                await LocalStorage.setItem("past_jemmo_searches", JSON.stringify(past));
+                setPastMatches(past);
+              }
+            }
+
             console.log(`[Ask AI] Jemmo search completed! Mapping talents to UI.`);
             setRawPayload(data);
             const candidates = mapJemmoToCandidates(data);
@@ -111,7 +134,7 @@ export default function AskAi() {
         } catch (err) {
           console.error(`[Ask AI] Polling error:`, err);
         }
-      }, 2500);
+      }, 5000); // Polling reduced to every 5s per user feedback
     }
     return () => clearInterval(interval);
   }, [loading, currentMatchId, searchType]);
@@ -119,45 +142,28 @@ export default function AskAi() {
   useEffect(() => {
     let animInterval: NodeJS.Timeout;
     if (loading && searchType === "candidates") {
-      setDummyResults([]);
       setLoadingPhase(0);
 
       animInterval = setInterval(() => {
         setLoadingPhase((p) => (p + 1) % AI_LOADING_PHRASES.length);
-        setDummyResults((prev) => {
-          if (!prev) return [];
-
-          let nextArr = [...prev];
-
-          // Increment scores of existing ones
-          nextArr = nextArr.map((c) => ({
-            ...c,
-            assessment: {
-              ...c.assessment,
-              score: Math.min(99, c.assessment.score + Math.floor(Math.random() * 8) + 2),
-            },
-          }));
-
-          // Add a new random candidate from the pool progressively
-          if (nextArr.length < DUMMY_CANDIDATES.length) {
-            const unadded = DUMMY_CANDIDATES.filter((dc) => !nextArr.find((c) => c.id === dc.id));
-            if (unadded.length > 0) {
-              const nextC = unadded[0];
-              nextArr.push({
-                ...nextC,
-                assessment: { ...nextC.assessment, score: Math.floor(Math.random() * 10) + 60 },
-              });
-            }
-          }
-
-          return nextArr.sort((a, b) => b.assessment.score - a.assessment.score);
-        });
-      }, 1200);
-    } else {
-      setDummyResults(null);
+      }, 3000); // Animation slowed down to 3s per text
     }
     return () => clearInterval(animInterval);
   }, [loading, searchType]);
+
+  useEffect(() => {
+    async function loadPastMatches() {
+      if (searchType !== "candidates") return;
+      try {
+        const saved = await LocalStorage.getItem<string>("past_jemmo_searches");
+        const matchesArray = saved ? JSON.parse(saved) : [];
+        setPastMatches(matchesArray);
+      } catch (err) {
+        console.error("Failed to load past matches from local storage:", err);
+      }
+    }
+    loadPastMatches();
+  }, [searchType, candidateResults]); // Refresh when candidateResults change (new search completes)
 
   const dropDown = (
     <List.Dropdown
@@ -198,7 +204,7 @@ export default function AskAi() {
         </ActionPanel>
       }
     >
-      {!candidateResults && !leadResults && !loading && (
+      {!candidateResults && !leadResults && !loading && (!pastMatches || pastMatches.length === 0) && (
         <List.EmptyView
           title="Ask AI Hub"
           description={`Type a conversational query and hit Enter to source ${searchType}. The AI will parse your query.`}
@@ -206,32 +212,67 @@ export default function AskAi() {
         />
       )}
 
-      {loading && dummyResults && dummyResults.length === 0 && searchType === "candidates" && (
-        <List.EmptyView
-          title="Routing Source Parameters..."
-          description={`🤖 AI Phase: ${AI_LOADING_PHRASES[loadingPhase]}`}
-          icon={Icon.Stars}
-        />
-      )}
-
-      {loading && dummyResults && dummyResults.length > 0 && searchType === "candidates" && (
-        <List.Section title={`🤖 AI Phase: ${AI_LOADING_PHRASES[loadingPhase]}`}>
-          {dummyResults.map((candidate) => (
-            <CandidateListItem key={candidate.id} candidate={candidate} />
-          ))}
+      {loading && searchType === "candidates" && (
+        <List.Section title={`AI Phase: ${AI_LOADING_PHRASES[loadingPhase]}`}>
+          <List.Item title="Processing Search Parameters..." icon={Icon.Stars} />
         </List.Section>
       )}
 
       {candidateResults && !loading && (
-        <List.Section title={`🤖 AI Router found ${candidateResults.length} candidates`}>
+        <List.Section title={`AI Router found ${candidateResults.length} candidates`}>
           {candidateResults.map((candidate) => (
             <CandidateListItem key={candidate.id} candidate={candidate} />
           ))}
         </List.Section>
       )}
 
+      {pastMatches && pastMatches.length > 0 && !candidateResults && searchType === "candidates" && (
+        <List.Section title="Recent Searches">
+          {pastMatches.map((matchItem: unknown) => {
+            const match = matchItem as Record<string, unknown>;
+            const criteria = (match.criteria || {}) as Record<string, unknown>;
+            const talents = (match.talents || []) as unknown[];
+            return (
+              <List.Item
+                key={(match.match_id as string) || Math.random().toString()}
+                title={
+                  (criteria.description as string) ||
+                  (criteria.jobTitle as string) ||
+                  (match.job_id as string) ||
+                  "Candidate Search"
+                }
+                subtitle={`Status: ${(match.status as string) || "completed"}`}
+                icon={Icon.MagnifyingGlass}
+                accessories={[
+                  { tooltip: "Candidates", text: `${talents.length} found` },
+                  { date: match.created_at ? new Date(match.created_at as string) : new Date() },
+                ]}
+                actions={
+                  <ActionPanel>
+                    <Action
+                      title="Load Results"
+                      icon={Icon.Download}
+                      onAction={() => {
+                        if (match.match_id) {
+                          setLoading(true);
+                          setCurrentMatchId(match.match_id as string);
+                          if (criteria.description) {
+                            setQuery(criteria.description as string);
+                          }
+                        }
+                      }}
+                    />
+                    <Action.CopyToClipboard title="Copy Match ID" content={(match.match_id as string) || ""} />
+                  </ActionPanel>
+                }
+              />
+            );
+          })}
+        </List.Section>
+      )}
+
       {leadResults && (
-        <List.Section title={`🏢 AI Router found ${leadResults.length} leads`}>
+        <List.Section title={`AI Router found ${leadResults.length} leads`}>
           {leadResults.map((lead) => (
             <LeadListItem key={lead.company_id} lead={lead} />
           ))}
@@ -305,89 +346,6 @@ function mapMantikToLeads(mantikPayload: Record<string, unknown>): MantikLead[] 
   }
   return [];
 }
-
-const DUMMY_CANDIDATES: Candidate[] = [
-  {
-    id: "dummy-sophie",
-    firstName: "Sophie",
-    lastName: "Chanier",
-    currentRole: "Ex-Associate Director",
-    currentCompany: "Badenoch & Clark",
-    location: "Geneva",
-    email: "",
-    assessment: { score: 10, pros: [], cons: [] },
-    status: "sourced",
-    tags: [],
-    resumeText: "",
-    syncedToAts: false,
-    sourcedAt: new Date().toISOString(),
-    provider: "Demeter",
-  },
-  {
-    id: "dummy-annie",
-    firstName: "Annie",
-    lastName: "Rousselle",
-    currentRole: "Consultante en Recrutement",
-    currentCompany: "NOUVELLES TRAJECTOIRES",
-    location: "Région de Paris",
-    email: "",
-    assessment: { score: 10, pros: [], cons: [] },
-    status: "sourced",
-    tags: [],
-    resumeText: "",
-    syncedToAts: false,
-    sourcedAt: new Date().toISOString(),
-    provider: "Demeter",
-  },
-  {
-    id: "dummy-sebastien",
-    firstName: "Sébastien",
-    lastName: "Large",
-    currentRole: "Managing Partner",
-    currentCompany: "CDG Conseil",
-    location: "Lyon",
-    email: "",
-    assessment: { score: 10, pros: [], cons: [] },
-    status: "sourced",
-    tags: [],
-    resumeText: "",
-    syncedToAts: false,
-    sourcedAt: new Date().toISOString(),
-    provider: "Demeter",
-  },
-  {
-    id: "dummy-eugenie",
-    firstName: "Eugénie",
-    lastName: "Somboon",
-    currentRole: "ASSISTANTE RH",
-    currentCompany: "ONSA GROUP",
-    location: "France",
-    email: "",
-    assessment: { score: 10, pros: [], cons: [] },
-    status: "sourced",
-    tags: [],
-    resumeText: "",
-    syncedToAts: false,
-    sourcedAt: new Date().toISOString(),
-    provider: "Demeter",
-  },
-  {
-    id: "dummy-jacky",
-    firstName: "Jacky",
-    lastName: "Benabou",
-    currentRole: "CEO & HR Expert",
-    currentCompany: "Suxeedis",
-    location: "France",
-    email: "",
-    assessment: { score: 10, pros: [], cons: [] },
-    status: "sourced",
-    tags: [],
-    resumeText: "",
-    syncedToAts: false,
-    sourcedAt: new Date().toISOString(),
-    provider: "Demeter",
-  },
-];
 
 const AI_LOADING_PHRASES = [
   "Initializing vector database search...",

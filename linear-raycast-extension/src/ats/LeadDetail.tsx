@@ -10,15 +10,15 @@ export default function LeadDetail({ lead }: { lead: MantikLead }) {
 
 ---
 
-## 🧊 Icebreaker Generation
+## Icebreaker Generation
 ${lead.lead_icebreaker ? `> ${lead.lead_icebreaker}` : "> No automated icebreaker available."}
 
 ---
 
-## 💼 Company Description
+## Company Description
 ${lead.company_description ? lead.company_description : "No description provided."}
 
-## 📝 Job Offer Context
+## Job Offer Context
 **${lead.job_offer_title}**
 _Posted on ${lead.job_offer_source} | ${lead.job_offer_location}_
 
