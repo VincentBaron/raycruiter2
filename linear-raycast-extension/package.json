@@ -42,12 +42,6 @@
       "mode": "view"
     },
     {
-      "name": "ask-ai",
-      "title": "Ask Raycruiter",
-      "description": "Conversational UI to query your recruitment database.",
-      "mode": "view"
-    },
-    {
       "name": "configure-integrations",
       "title": "Configure Integrations",
       "description": "Configure ATS and CRM SaaS integrations.",

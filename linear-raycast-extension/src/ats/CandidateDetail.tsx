@@ -1,12 +1,29 @@
-import { Detail, ActionPanel, Icon } from "@raycast/api";
+import { Detail, ActionPanel, Icon, Action, Color } from "@raycast/api";
 
 import CandidateActions from "./CandidateActions";
-import { getCandidateStatusIcon, getCandidateScoreIcon } from "./icons";
+import { getCandidateScoreIcon } from "./icons";
 import { Candidate } from "./types";
 
-export default function CandidateDetail({ candidate }: { candidate: Candidate }) {
-  // Using Raycast's markdown renderer for the left-pane resume
-  const markdown = candidate.resumeText;
+export default function CandidateDetail({ 
+  candidate,
+  isSelected,
+  onToggleSelection
+}: { 
+  candidate: Candidate;
+  isSelected?: boolean;
+  onToggleSelection?: () => void;
+}) {
+  const prosMarkdown = candidate.assessment.pros.map((pro) => `- ${pro}`).join("\n");
+  const consMarkdown = candidate.assessment.cons.map((con) => `- ${con}`).join("\n");
+
+  const markdown = `# ${candidate.firstName} ${candidate.lastName}
+
+## Pros
+${prosMarkdown || "- None"}
+
+## Cons
+${consMarkdown || "- None"}
+`;
 
   return (
     <Detail
@@ -14,10 +31,12 @@ export default function CandidateDetail({ candidate }: { candidate: Candidate })
       metadata={
         <Detail.Metadata>
           <Detail.Metadata.Label
-            title="Status"
-            text={candidate.status}
-            // Ensures we strictly use the Linear SVGs without Emojis
-            icon={getCandidateStatusIcon(candidate.status)}
+            title="Selected"
+            text={isSelected ? "Yes" : "No"}
+            icon={{
+              source: isSelected ? Icon.CheckCircle : Icon.Circle,
+              tintColor: isSelected ? Color.Green : Color.SecondaryText,
+            }}
           />
           <Detail.Metadata.Label
             title="Match Score"
@@ -25,7 +44,7 @@ export default function CandidateDetail({ candidate }: { candidate: Candidate })
             icon={getCandidateScoreIcon(candidate.assessment.score)}
           />
           <Detail.Metadata.Label
-            title="Synced to ATS"
+            title="In ATS"
             text={candidate.syncedToAts ? "Yes" : "No"}
             icon={candidate.syncedToAts ? Icon.CheckCircle : Icon.XMarkCircle}
           />
@@ -37,21 +56,18 @@ export default function CandidateDetail({ candidate }: { candidate: Candidate })
               <Detail.Metadata.TagList.Item key={tag} text={tag} />
             ))}
           </Detail.Metadata.TagList>
-
-          <Detail.Metadata.Separator />
-          <Detail.Metadata.Label title="Pros" text="" />
-          {candidate.assessment.pros.map((pro, index) => (
-            <Detail.Metadata.Label key={index} title="" text={`• ${pro}`} icon={Icon.Check} />
-          ))}
-
-          <Detail.Metadata.Label title="Cons" text="" />
-          {candidate.assessment.cons.map((con, index) => (
-            <Detail.Metadata.Label key={index} title="" text={`• ${con}`} icon={Icon.Warning} />
-          ))}
         </Detail.Metadata>
       }
       actions={
         <ActionPanel>
+          {onToggleSelection && (
+             <Action 
+               title={isSelected ? "Deselect Candidate" : "Select Candidate"} 
+               icon={isSelected ? Icon.Circle : Icon.Checkmark} 
+               onAction={onToggleSelection}
+               shortcut={{ modifiers: ["cmd"], key: "s" }}
+             />
+          )}
           <CandidateActions candidate={candidate} />
         </ActionPanel>
       }
