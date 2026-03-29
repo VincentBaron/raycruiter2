@@ -1,4 +1,5 @@
 import { Image } from "@raycast/api";
+
 import { CandidateStatus } from "./types";
 
 type IconAsset = {
@@ -76,10 +77,13 @@ const priorityIcons: Record<number, IconAsset> = {
 // Maps a raw score to the Linear priority icons
 export function getCandidateScoreIcon(score: number) {
   let priorityLevel = 0; // No priority
-  
-  if (score >= 90) priorityLevel = 1; // Urgent
-  else if (score >= 75) priorityLevel = 2; // High
-  else if (score >= 55) priorityLevel = 3; // Medium
+
+  if (score >= 90)
+    priorityLevel = 1; // Urgent
+  else if (score >= 75)
+    priorityLevel = 2; // High
+  else if (score >= 55)
+    priorityLevel = 3; // Medium
   else priorityLevel = 4; // Low (or <55)
 
   return {

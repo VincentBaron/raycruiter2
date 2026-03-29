@@ -6,3 +6,5 @@ dist/
 build/
 *.log
 coverage/
+jemmo_payload.json
+mantiks_payload.json

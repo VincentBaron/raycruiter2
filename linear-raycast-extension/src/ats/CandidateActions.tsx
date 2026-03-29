@@ -1,4 +1,5 @@
 import { Action, ActionPanel, Icon, showToast, Toast } from "@raycast/api";
+
 import { Candidate } from "./types";
 
 export default function CandidateActions({ candidate }: { candidate: Candidate }) {
@@ -37,8 +38,8 @@ export default function CandidateActions({ candidate }: { candidate: Candidate }
       </ActionPanel.Section>
 
       <ActionPanel.Section title="Change Metadata">
-        <Action title="Add Tag..." icon={Icon.Tag} onAction={() => {}} />
-        <Action title="Change Status..." icon={Icon.Pencil} onAction={() => {}} />
+        <Action title="Add Tag…" icon={Icon.Tag} onAction={() => {}} />
+        <Action title="Change Status…" icon={Icon.Pencil} onAction={() => {}} />
       </ActionPanel.Section>
 
       <ActionPanel.Section title="Dangerous">
